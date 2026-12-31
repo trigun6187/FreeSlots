@@ -277,44 +277,63 @@ function rollReel(col, targetSymbols, duration) {
       return;
     }
 
-    const strips = [];
-    const stripCount = 22 + Math.floor(Math.random() * 5);
-    for (let i = 0; i < stripCount; i += 1) strips.push(randomSymbol(rng));
-    strips.push(...targetSymbols);
+    const cycle = [];
+    for (let i = 0; i < 8; i += 1) cycle.push(randomSymbol(rng));
+    const loop = [...cycle, ...cycle];
+    const loopHeight = cycle.length * reelGeom.step;
+    const offset = loopHeight * 5;
 
     track.style.transition = 'none';
-    track.style.transform = 'translateY(0)';
-    track.replaceChildren(...strips.map(makeTile));
+    track.style.transform = 'translate3d(0, 0, 0)';
+    track.replaceChildren(...loop.map(makeTile));
     void track.offsetHeight;
 
-    const offset = (strips.length - ROWS) * reelGeom.step;
     root.classList.add('rolling');
-    track.style.transition = `transform ${duration}ms cubic-bezier(0.12, 0.72, 0.16, 1)`;
-    track.style.transform = `translateY(${-offset}px)`;
 
+    // Constant-speed middle with short spin-up and a longer ease-out stop.
+    const accel = 0.14;
+    const decel = 0.30;
+    const cruise = 1 - accel - decel;
+    const cruiseSpeed = offset / (0.5 * accel + cruise + 0.5 * decel);
+    const start = performance.now();
     let finished = false;
+
     const finish = () => {
       if (finished) return;
       finished = true;
-      track.removeEventListener('transitionend', onEnd);
       root.classList.remove('rolling');
       root.classList.add('landing');
+      sfx('tick');
       setTimeout(() => root.classList.remove('landing'), 380);
       renderReel(col, targetSymbols);
       resolve();
     };
-    const onEnd = (event) => {
-      if (event.propertyName === 'transform') finish();
+
+    const frame = (now) => {
+      if (finished) return;
+      const t = Math.min(1, (now - start) / duration);
+      let distance;
+      if (t < accel) {
+        distance = 0.5 * (cruiseSpeed / accel) * t * t;
+      } else if (t < accel + cruise) {
+        distance = 0.5 * cruiseSpeed * accel + cruiseSpeed * (t - accel);
+      } else {
+        const remaining = 1 - t;
+        distance = offset - 0.5 * (cruiseSpeed / decel) * remaining * remaining;
+      }
+      const position = distance % loopHeight;
+      track.style.transform = `translate3d(0, ${-position}px, 0)`;
+      if (t >= 1) finish();
+      else requestAnimationFrame(frame);
     };
-    track.addEventListener('transitionend', onEnd);
-    setTimeout(finish, duration + 120);
+    requestAnimationFrame(frame);
   });
 }
 
 async function animateReels(targetGrid) {
   sfx('spin');
   setStatus(state.inFreeSpins ? 'Free spin...' : 'The reels are rolling...');
-  const durations = [760, 900, 1040, 1180, 1320];
+  const durations = [2800, 3050, 3300, 3550, 3800];
   await Promise.all(reelEls.map((_, col) => {
     const symbols = [];
     for (let row = 0; row < ROWS; row += 1) symbols.push(targetGrid[row * COLS + col]);
@@ -614,7 +633,7 @@ function drawParticles(now) {
   lastFrame = now;
 
   ambientCtx.clearRect(0, 0, viewW, viewH);
-  if (!REDUCED_MOTION) {
+  if (!REDUCED_MOTION && !state.spinning) {
     for (const fly of fireflies) {
       fly.phase += dt * fly.speed;
       fly.x += fly.dx * dt * 60 + Math.sin(fly.phase * 0.7) * 0.12;
