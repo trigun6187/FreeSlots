@@ -5,10 +5,10 @@ Working title for the second FreeBetting game: a mobile-first, play-money video 
 ## What we are building
 
 - 5 columns x 4 rows, portrait-first
-- Cluster pays: 3 or more matching symbols connected across, down, or diagonally (8-way adjacency)
+- Cluster pays: 5 or more matching symbols connected across, down, or diagonally (8-way adjacency)
 - Cascade / tumble: winning clusters disappear, symbols drop, and new symbols refill the grid
-- Cascades build a multiplier within the same spin
-- 3+ scatter symbols trigger Free Spins
+- Cascades build a multiplier within the same spin; free spins start at ×2
+- 3+ moon scatter symbols trigger Free Spins
 - Wild symbols substitute for all regular paying symbols
 - Play-money balance, bet stepper, autoplay, paytable, sound toggle
 - Original emerald forest theme and characters; no Wizard of Oz names, art, or film likenesses

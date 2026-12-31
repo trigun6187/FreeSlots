@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#04120d">
+  <title>Emerald Wild | FreeBetting</title>
+  <meta name="description" content="Emerald Wild, a play-money cluster-pays video slot with cascading tumbles and free spins.">
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="./assets/fonts/BodoniModa.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="./assets/fonts/Manrope.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <canvas class="ambient-canvas" id="ambientCanvas" aria-hidden="true"></canvas>
+  <canvas class="particle-canvas" id="particleCanvas" aria-hidden="true"></canvas>
+
+  <div class="app-shell">
+    <header class="site-head">
+      <a class="site-brand" href="https://trigun6187.github.io/FreeBetting/" aria-label="Back to FreeBetting games">
+        <span class="site-mark" aria-hidden="true">FB</span>
+        <span class="site-brand-copy">
+          <small>FreeBetting</small>
+          <strong>Emerald Wild</strong>
+        </span>
+      </a>
+      <div class="site-head-actions">
+        <button class="round-button" id="paytableButton" type="button" aria-label="Open paytable" title="Paytable">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 10.5v6M12 7.4v.2"></path></svg>
+        </button>
+        <button class="round-button" id="soundButton" type="button" aria-label="Mute sound" title="Sound on">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 9.5v5h3.2l4.3 3.8V5.7L7.2 9.5H4Z"></path>
+            <path class="sound-wave" d="M15.3 8.2a5.2 5.2 0 0 1 0 7.6M17.7 5.8a8.6 8.6 0 0 1 0 12.4"></path>
+            <path class="sound-slash" d="m5 5 14 14"></path>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="game-page">
+      <section class="title-lockup" aria-label="Emerald Wild">
+        <p class="title-kicker">A FreeBetting original</p>
+        <h1>Emerald <span>Wild</span></h1>
+        <p class="title-sub">5 × 4 cluster pays <i></i> cascading tumbles <i></i> free spins</p>
+      </section>
+
+      <section class="machine" aria-label="Emerald Wild slot machine">
+        <div class="machine-top">
+          <div class="meter">
+            <span>Balance</span>
+            <strong id="balance">$1,000.00</strong>
+          </div>
+          <div class="meter meter-center">
+            <span id="betLabel">Bet</span>
+            <strong id="betDisplay">$1.00</strong>
+          </div>
+          <div class="meter meter-win">
+            <span>Win</span>
+            <strong id="winDisplay">$0.00</strong>
+          </div>
+        </div>
+
+        <div class="frame-bezel">
+          <div class="frame-inner">
+            <div class="free-spin-strip" id="freeSpinStrip" hidden>
+              <span class="fs-label">Free spins</span>
+              <strong id="freeSpinCount">8</strong>
+              <span class="fs-mult">all wins ×2+</span>
+            </div>
+
+            <div class="reels" id="reels" aria-label="Slot reels"></div>
+
+            <div class="multiplier-medallion" id="multiplierMedallion" aria-hidden="true">
+              <small>cascade</small>
+              <strong id="multiplierValue">×1</strong>
+            </div>
+
+            <div class="win-banner" id="winBanner" aria-live="polite"></div>
+            <div class="flash-banner" id="flashBanner" aria-hidden="true"></div>
+            <div class="frame-shine" aria-hidden="true"></div>
+          </div>
+        </div>
+
+        <div class="status-line">
+          <span class="status-orb" aria-hidden="true"></span>
+          <span id="statusText">Press spin and let the forest wake up.</span>
+        </div>
+
+        <div class="control-deck">
+          <div class="bet-control" aria-label="Bet amount">
+            <button class="bet-step" id="betDown" type="button" aria-label="Decrease bet">−</button>
+            <div class="bet-readout">
+              <small>Total bet</small>
+              <strong id="betValue">$1.00</strong>
+            </div>
+            <button class="bet-step" id="betUp" type="button" aria-label="Increase bet">+</button>
+          </div>
+
+          <div class="spin-wrap">
+            <button class="spin-button" id="spinButton" type="button">
+              <span class="spin-ring" aria-hidden="true"></span>
+              <span class="spin-label">Spin</span>
+              <span class="spin-sub">5+ connected symbols pay</span>
+            </button>
+          </div>
+
+          <div class="side-controls">
+            <button class="deck-button" id="autoButton" type="button">
+              <span class="deck-icon" aria-hidden="true">↻</span>
+              <span>Auto <b id="autoCount">10</b></span>
+            </button>
+            <button class="deck-button" id="paytableButtonMobile" type="button">
+              <span class="deck-icon" aria-hidden="true">i</span>
+              <span>Pays</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="machine-foot">
+          <span id="winWays">Match 5+ connected symbols across, down or diagonally.</span>
+          <button class="top-up" id="topUpButton" type="button" hidden>Top up to $1,000</button>
+        </div>
+      </section>
+
+      <section class="side-notes" aria-label="How to play">
+        <article><span>01</span><h2>Connect</h2><p>Five or more matching symbols in one connected group pay anywhere on the grid. Diagonals count.</p></article>
+        <article><span>02</span><h2>Tumble</h2><p>Winning symbols burst away and new ones fall in. Every cascade raises the multiplier.</p></article>
+        <article><span>03</span><h2>Moon bonus</h2><p>Three moons anywhere trigger free spins. During free spins, wins start at ×2.</p></article>
+      </section>
+    </main>
+
+    <footer class="site-foot">
+      <span>FreeBetting · Emerald Wild</span>
+      <span>Play money only. No real-money wagering.</span>
+    </footer>
+  </div>
+
+  <div class="paytable-modal" id="paytableModal" hidden>
+    <div class="paytable-sheet" role="dialog" aria-modal="true" aria-labelledby="paytableTitle">
+      <div class="sheet-head">
+        <div>
+          <p class="sheet-kicker">Emerald Wild</p>
+          <h2 id="paytableTitle">Paytable</h2>
+        </div>
+        <button class="sheet-close" id="closePaytable" type="button" aria-label="Close paytable">×</button>
+      </div>
+      <p class="sheet-lead">Pays shown as a multiple of the total bet per connected cluster. Five or more matching symbols, touching across, down or diagonally.</p>
+      <div class="pay-grid" id="payGrid"></div>
+      <div class="special-pays">
+        <div class="special-card">
+          <span class="special-glyph">🌙</span>
+          <div><strong>Moon scatter</strong><p>3 anywhere: 8 free spins + 1× total bet. 4: 10 spins + 3×. 5+: 12 spins + 8×. During free spins wins start at ×2; 3+ moons add spins.</p></div>
+        </div>
+        <div class="special-card">
+          <span class="special-glyph">✨</span>
+          <div><strong>Wild</strong><p>Substitutes for every glowing symbol to complete a cluster. Wilds never count toward moon scatters.</p></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="flash-modal" id="flashModal" hidden aria-live="assertive">
+    <div class="flash-rays" aria-hidden="true"></div>
+    <div class="flash-copy">
+      <p id="flashKicker">The forest speaks</p>
+      <h2 id="flashTitle">The forest wakes</h2>
+      <p id="flashSub">Match 5+ connected symbols</p>
+    </div>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

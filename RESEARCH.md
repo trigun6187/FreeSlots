@@ -30,8 +30,9 @@ From the detailed listing and official product data:
 ## Our design decision
 
 - 5x4 grid
-- Cluster threshold: 3 matching symbols
+- Cluster threshold: 5 matching symbols
 - **8-way adjacency: horizontal, vertical and diagonal.** This matches the way the game was described and makes the rule easy to read on a phone.
+- Play-money RTP is tuned through a large Monte Carlo simulation; the exact figure varies with cluster outcomes, so the game does not advertise a fixed RTP.
 - Tumble cascades with a multiplier that climbs on each chain step
 - Free Spins on 3+ scatter symbols
 - Original emerald-forest theme, original symbols, no Oz IP
