@@ -29,12 +29,11 @@ From the detailed listing and official product data:
 
 ## Our design decision
 
-- 5x4 grid
-- Cluster threshold: 5 matching symbols
-- **8-way adjacency: horizontal, vertical and diagonal.** This matches the way the game was described and makes the rule easy to read on a phone.
-- Play-money RTP is tuned through a large Monte Carlo simulation; the exact figure varies with cluster outcomes, so the game does not advertise a fixed RTP.
-- Tumble cascades with a multiplier that climbs on each chain step
-- Free Spins on 3+ scatter symbols
+- Current playable build (changed after user feedback): 5x3 grid with rolling reels
+- Straight-line pays: 3+ matching symbols across, down or diagonal
+- No cluster pays and no cascades; the reels roll vertically and stop like a classic slot
+- Play-money RTP is tuned through a large Monte Carlo simulation; the exact figure varies with line outcomes, so the game does not advertise a fixed RTP.
+- Free Spins on 3+ scatter symbols; line wins are doubled during free spins
 - Original emerald-forest theme, original symbols, no Oz IP
 
 ## Sources opened

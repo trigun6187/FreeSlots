@@ -1,26 +1,25 @@
 # Emerald Wild
 
-Working title for the second FreeBetting game: a mobile-first, play-money video slot built around connected symbol clusters and cascading tumbles.
+Working title for the second FreeBetting game: a mobile-first, play-money classic slot with rolling reels and straight-line pays.
 
 ## What we are building
 
-- 5 columns x 4 rows, portrait-first
-- Cluster pays: 5 or more matching symbols connected across, down, or diagonally (8-way adjacency)
-- Cascade / tumble: winning clusters disappear, symbols drop, and new symbols refill the grid
-- Cascades build a multiplier within the same spin; free spins start at ×2
-- 3+ moon scatter symbols trigger Free Spins
+- 5 columns x 3 rows, portrait-first
+- Straight-line pays: 3 or more matching symbols across, down, or diagonally
+- Reels roll vertically and stop left to right on every spin
+- 3+ moon scatter symbols trigger Free Spins; free-spin line wins are doubled
 - Wild symbols substitute for all regular paying symbols
 - Play-money balance, bet stepper, autoplay, paytable, sound toggle
 - Original emerald forest theme and characters; no Wizard of Oz names, art, or film likenesses
 
-## Why cluster pays
+## Why line pays
 
-Research notes are in `RESEARCH.md`. In short: the Venetian's modern Wizard of Oz slot is the 2022 Light & Wonder cluster-pays title, not the older 30-line Emerald City game. Official rules describe a tumbler mechanic with match clusters, a Ruby Slippers free-spins trigger, a Yellow Brick Road bonus and Wild Poppies. Standard cluster-pays games usually connect symbols horizontally or vertically; we are deliberately allowing diagonals too so the rule matches the way the game was described.
+Research notes are in `RESEARCH.md`. The first build copied the Wizard of Oz cluster-pays idea, but the live play felt like random clusters. The current build uses classic rolling reels and straight-line pays: a win needs 3+ matching symbols in a straight line across, down, or diagonal.
 
 ## Build order
 
-1. Pure game engine: grid, seeded RNG, cluster finder, cascade loop, paytable, free-spins state, balance.
-2. Unit tests for cluster shapes, diagonal joins, cascade refill, multiplier, and bet arithmetic.
+1. Pure game engine: grid, seeded RNG, line finder, paytable, free-spins state, balance.
+2. Unit tests for row, column, diagonal and wild lines, scatter awards, multiplier, and bet arithmetic.
 3. Mobile-first UI: reel grid, spin button, balance and bet controls, win popups, paytable sheet.
 4. Visual polish: emerald forest palette, gem and forest symbols, glassy reel tiles, win animations.
 5. Desktop QA and 390px mobile QA with Playwright.

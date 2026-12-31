@@ -4,14 +4,14 @@ import {
   SYMBOLS,
   createGrid,
   evaluateSpin,
-  findClusters,
-  clusterPayMultiplier,
+  findWinningLines,
+  linePayMultiplier,
   mulberry32,
   randomSymbol,
 } from './engine.js';
 
 const BET_STEPS = [0.2, 0.5, 1, 2, 5, 10, 20];
-const PAY_SIZES = [5, 6, 7, 8];
+const PAY_SIZES = [3, 4, 5];
 const STORAGE_KEY = 'emeraldWild.balance.v1';
 const REDUCED_MOTION = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -50,8 +50,6 @@ const el = {
   topUpButton: document.getElementById('topUpButton'),
   freeSpinStrip: document.getElementById('freeSpinStrip'),
   freeSpinCount: document.getElementById('freeSpinCount'),
-  multiplierMedallion: document.getElementById('multiplierMedallion'),
-  multiplierValue: document.getElementById('multiplierValue'),
   paytableModal: document.getElementById('paytableModal'),
   payGrid: document.getElementById('payGrid'),
   closePaytable: document.getElementById('closePaytable'),
@@ -67,10 +65,11 @@ const el = {
 };
 
 const reelEls = [];
-const tileEls = [];
 let grid = [];
+let reelGeom = { gap: 8, tile: 100, step: 108 };
 let bannerTimer = null;
 let flashTimer = null;
+let layoutWidth = 0;
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -78,11 +77,6 @@ function sleep(ms) {
 
 function formatMoney(value) {
   return `$${value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-}
-
-function formatMultiplier(value) {
-  const fixed = Number.isInteger(value) ? value.toFixed(0) : value.toFixed(2).replace(/0$/, '');
-  return `×${fixed}`;
 }
 
 function loadBalance() {
@@ -100,51 +94,69 @@ function saveBalance() {
   } catch (error) { /* storage may be blocked */ }
 }
 
+function makeTile(symbol) {
+  const tile = document.createElement('div');
+  tile.className = 'tile';
+  tile.dataset.symbol = symbol;
+  const info = SYMBOLS[symbol] || SYMBOLS.leaf;
+  tile.setAttribute('aria-label', info.name);
+  const sym = document.createElement('span');
+  sym.className = 'sym';
+  sym.setAttribute('aria-hidden', 'true');
+  sym.textContent = info.glyph;
+  tile.appendChild(sym);
+  return tile;
+}
+
 function buildReels() {
   for (let col = 0; col < COLS; col += 1) {
-    const reel = document.createElement('div');
-    reel.className = 'reel';
-    reel.dataset.col = String(col);
-    for (let row = 0; row < ROWS; row += 1) {
-      const index = row * COLS + col;
-      const tile = document.createElement('div');
-      tile.className = 'tile';
-      tile.dataset.index = String(index);
-      tile.innerHTML = '<span class="sym" aria-hidden="true"></span>';
-      reel.appendChild(tile);
-      tileEls[index] = tile;
-    }
-    reelEls.push(reel);
-    el.reels.appendChild(reel);
+    const root = document.createElement('div');
+    root.className = 'reel';
+    root.dataset.col = String(col);
+    root.setAttribute('role', 'group');
+    root.setAttribute('aria-label', `Reel ${col + 1}`);
+    const track = document.createElement('div');
+    track.className = 'reel-track';
+    root.appendChild(track);
+    el.reels.appendChild(root);
+    reelEls.push({ root, track });
   }
 }
 
-function setTile(index, symbol, options = {}) {
-  const tile = tileEls[index];
-  if (!tile) return;
-  const sym = tile.querySelector('.sym');
-  const info = SYMBOLS[symbol] || SYMBOLS.leaf;
-  tile.dataset.symbol = symbol;
-  tile.setAttribute('aria-label', info.name);
-  sym.textContent = info.glyph;
-  tile.classList.remove('winning', 'clearing', 'drop', 'scatter-hit');
-  if (options.drop) {
-    tile.style.setProperty('--delay', `${options.delay ?? 0}ms`);
-    void tile.offsetWidth;
-    tile.classList.add('drop');
+function measureReels() {
+  const gap = parseFloat(getComputedStyle(el.reels).gap) || 8;
+  const totalWidth = el.reels.clientWidth;
+  const tile = (totalWidth - gap * (COLS - 1)) / COLS;
+  const height = tile * ROWS + gap * (ROWS - 1);
+  for (const reel of reelEls) {
+    reel.root.style.height = `${height}px`;
+    reel.track.style.gap = `${gap}px`;
   }
+  reelGeom = { gap, tile, step: tile + gap };
+  layoutWidth = totalWidth;
 }
 
-function renderGrid(nextGrid, options = {}) {
-  for (let i = 0; i < nextGrid.length; i += 1) {
-    const col = i % COLS;
-    const row = Math.floor(i / COLS);
-    setTile(i, nextGrid[i], {
-      drop: options.drop,
-      delay: col * 36 + row * 42,
-    });
-  }
+function renderReel(col, symbols) {
+  const reel = reelEls[col];
+  if (!reel) return;
+  reel.track.style.transition = 'none';
+  reel.track.style.transform = 'translateY(0)';
+  reel.track.replaceChildren(...symbols.map(makeTile));
+}
+
+function renderGrid(nextGrid) {
   grid = [...nextGrid];
+  for (let col = 0; col < COLS; col += 1) {
+    const symbols = [];
+    for (let row = 0; row < ROWS; row += 1) symbols.push(grid[row * COLS + col]);
+    renderReel(col, symbols);
+  }
+}
+
+function tileAt(cell) {
+  const col = cell % COLS;
+  const row = Math.floor(cell / COLS);
+  return reelEls[col]?.track.children[row] || null;
 }
 
 function updateMeters(options = {}) {
@@ -173,7 +185,7 @@ function updateControls() {
   el.soundButton.setAttribute('aria-label', state.sound ? 'Mute sound' : 'Enable sound');
   el.soundButton.title = state.sound ? 'Sound on' : 'Sound off';
   if (state.spinning) {
-    el.spinLabel.textContent = state.inFreeSpins ? 'Free spin' : 'Spinning';
+    el.spinLabel.textContent = state.inFreeSpins ? 'Free spin' : 'Rolling';
   } else {
     el.spinLabel.textContent = 'Spin';
   }
@@ -207,81 +219,108 @@ function showFrameFlash(text, duration = 900) {
   flashTimer = setTimeout(() => el.flashBanner.classList.remove('show'), duration);
 }
 
-function setMedallion(multiplier, visible) {
-  el.multiplierValue.textContent = formatMultiplier(multiplier);
-  el.multiplierMedallion.classList.toggle('show', visible);
-}
-
 function addWin(amount) {
   state.roundWin += amount;
   updateMeters({ tick: true });
 }
 
-function markClusters(clusters) {
-  for (const tile of tileEls) tile.classList.remove('winning');
-  const seen = new Set();
-  for (const cluster of clusters) {
-    for (const cell of cluster.cells) {
-      if (seen.has(cell)) continue;
-      seen.add(cell);
-      tileEls[cell].classList.add('winning');
+function clearHighlights() {
+  for (const reel of reelEls) {
+    for (const tile of reel.track.children) {
+      tile.classList.remove('winning', 'scatter-hit');
     }
   }
 }
 
-async function clearClusters(clusters) {
-  const seen = new Set();
-  for (const cluster of clusters) {
-    for (const cell of cluster.cells) {
-      if (seen.has(cell)) continue;
-      seen.add(cell);
-      const tile = tileEls[cell];
-      tile.classList.add('clearing');
-      burstFromTile(cell, SYMBOLS[cluster.symbol].tier === 'high'
-        ? ['#ffe7a4', '#f0b74e', '#fff7df']
-        : ['#7ff1c2', '#e9d28c', '#b79cff']);
-    }
+function markCells(cells) {
+  for (const cell of cells) {
+    const tile = tileAt(cell);
+    if (tile) tile.classList.add('winning');
   }
-  sfx('cascade');
-  await sleep(REDUCED_MOTION ? 50 : 430);
 }
 
-async function animateSpin(targetGrid) {
-  const intervals = [];
-  const stops = [560, 690, 810, 940, 1070];
+function markScatters(gridNow, count) {
+  if (count < 3) return;
+  for (let index = 0; index < gridNow.length; index += 1) {
+    if (gridNow[index] === 'scatter') tileAt(index)?.classList.add('scatter-hit');
+  }
+}
 
-  reelEls.forEach((reel, col) => {
-    reel.classList.add('spinning');
-    void reel.offsetWidth;
-    const interval = setInterval(() => {
-      for (let row = 0; row < ROWS; row += 1) {
-        const index = row * COLS + col;
-        const tile = tileEls[index];
-        const sym = tile.querySelector('.sym');
-        const symbol = randomSymbol(rng);
-        tile.dataset.symbol = symbol;
-        sym.textContent = SYMBOLS[symbol].glyph;
-      }
-    }, 55 + col * 4);
-    intervals[col] = interval;
+function burstFromTile(cell, palette) {
+  const tile = tileAt(cell);
+  if (!tile || REDUCED_MOTION) return;
+  const rect = tile.getBoundingClientRect();
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+  for (let i = 0; i < 14; i += 1) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 65 + Math.random() * 170;
+    spawnParticle(
+      cx,
+      cy,
+      palette[i % palette.length],
+      Math.cos(angle) * speed,
+      Math.sin(angle) * speed - 55,
+      2 + Math.random() * 4,
+      480 + Math.random() * 400,
+      260,
+    );
+  }
+}
+
+function rollReel(col, targetSymbols, duration) {
+  return new Promise((resolve) => {
+    const { root, track } = reelEls[col];
+    if (REDUCED_MOTION) {
+      renderReel(col, targetSymbols);
+      resolve();
+      return;
+    }
+
+    const strips = [];
+    const stripCount = 22 + Math.floor(Math.random() * 5);
+    for (let i = 0; i < stripCount; i += 1) strips.push(randomSymbol(rng));
+    strips.push(...targetSymbols);
+
+    track.style.transition = 'none';
+    track.style.transform = 'translateY(0)';
+    track.replaceChildren(...strips.map(makeTile));
+    void track.offsetHeight;
+
+    const offset = (strips.length - ROWS) * reelGeom.step;
+    root.classList.add('rolling');
+    track.style.transition = `transform ${duration}ms cubic-bezier(0.12, 0.72, 0.16, 1)`;
+    track.style.transform = `translateY(${-offset}px)`;
+
+    let finished = false;
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      track.removeEventListener('transitionend', onEnd);
+      root.classList.remove('rolling');
+      root.classList.add('landing');
+      setTimeout(() => root.classList.remove('landing'), 380);
+      renderReel(col, targetSymbols);
+      resolve();
+    };
+    const onEnd = (event) => {
+      if (event.propertyName === 'transform') finish();
+    };
+    track.addEventListener('transitionend', onEnd);
+    setTimeout(finish, duration + 120);
   });
+}
 
+async function animateReels(targetGrid) {
   sfx('spin');
-  setStatus(state.inFreeSpins ? 'Free spin...' : 'The reels are running...');
-
-  await Promise.all(reelEls.map(async (reel, col) => {
-    await sleep(REDUCED_MOTION ? 80 : stops[col]);
-    clearInterval(intervals[col]);
-    reel.classList.remove('spinning');
-    for (let row = 0; row < ROWS; row += 1) {
-      setTile(row * COLS + col, targetGrid[row * COLS + col]);
-    }
-    reel.classList.add('landing');
-    sfx('tick');
-    setTimeout(() => reel.classList.remove('landing'), 380);
+  setStatus(state.inFreeSpins ? 'Free spin...' : 'The reels are rolling...');
+  const durations = [760, 900, 1040, 1180, 1320];
+  await Promise.all(reelEls.map((_, col) => {
+    const symbols = [];
+    for (let row = 0; row < ROWS; row += 1) symbols.push(targetGrid[row * COLS + col]);
+    return rollReel(col, symbols, durations[col] || 900);
   }));
-
-  await sleep(REDUCED_MOTION ? 30 : 150);
+  await sleep(REDUCED_MOTION ? 30 : 160);
 }
 
 async function spinRound(options = {}) {
@@ -291,67 +330,54 @@ async function spinRound(options = {}) {
     saveBalance();
   }
   state.roundWin = 0;
+  clearHighlights();
   updateMeters();
   el.winBanner.classList.remove('show');
-  setMedallion(free ? 2 : 1, false);
   updateControls();
 
   const baseGrid = createGrid(rng);
   const result = evaluateSpin(baseGrid, state.bet, {
-    rng,
     startMultiplier: free ? 2 : 1,
   });
 
-  await animateSpin(baseGrid);
+  await animateReels(baseGrid);
   renderGrid(baseGrid);
 
   let totalWin = 0;
-  const scatterCells = [];
-  baseGrid.forEach((symbol, index) => {
-    if (symbol === 'scatter') scatterCells.push(index);
-  });
+
   if (result.scatterCount >= 3) {
-    for (const index of scatterCells) tileEls[index].classList.add('scatter-hit');
+    markScatters(baseGrid, result.scatterCount);
     showBanner(`${result.scatterCount} moons · MOON BONUS`, 1800);
     sfx('scatter');
     setStatus(`${result.scatterCount} moons! the moon bonus is stirring.`);
     await sleep(REDUCED_MOTION ? 100 : 700);
   }
 
-  for (let stepIndex = 0; stepIndex < result.steps.length; stepIndex += 1) {
-    const step = result.steps[stepIndex];
-    if (stepIndex > 0) {
-      renderGrid(step.grid, { drop: true });
-      await sleep(REDUCED_MOTION ? 40 : 420);
-    }
-    markClusters(step.clusters);
-    setMedallion(step.multiplier, true);
-    showFrameFlash(step.multiplier > 1 ? `×${step.multiplier} TUMBLE` : 'CLUSTER!', 900);
-    addWin(step.pay);
-    totalWin += step.pay;
-
-    const summary = step.clusters.length === 1
-      ? `${SYMBOLS[step.clusters[0].symbol].name} ×${step.clusters[0].size}`
-      : `${step.clusters.length} clusters`;
-    showBanner(`${summary} · ${formatMoney(step.pay)}`, 1500);
-    setStatus(`Cascade ${stepIndex + 1}: ${summary} pays ${formatMoney(step.pay)} at ×${step.multiplier}.`);
-    sfx(step.clusters.some((cluster) => SYMBOLS[cluster.symbol].tier === 'high') ? 'winBig' : 'win');
-
-    await sleep(REDUCED_MOTION ? 80 : 760);
-    await clearClusters(step.clusters);
+  const lines = [...result.lines].sort((a, b) => b.award - a.award);
+  for (const line of lines) {
+    const info = SYMBOLS[line.symbol];
+    clearHighlights();
+    if (result.scatterCount >= 3) markScatters(baseGrid, result.scatterCount);
+    markCells(line.cells);
+    showFrameFlash(`${info.name} ×${line.size}`, 900);
+    showBanner(`${info.name} ×${line.size} · ${formatMoney(line.award)}`, 1500);
+    setStatus(`${info.name} ×${line.size} on the ${line.kind} line pays ${formatMoney(line.award)}.`);
+    addWin(line.award);
+    totalWin += line.award;
+    sfx(info.tier === 'high' ? 'winBig' : 'win');
+    const palette = info.tier === 'high'
+      ? ['#ffe7a4', '#f0b74e', '#fff7df']
+      : ['#7ff1c2', '#e9d28c', '#b79cff'];
+    for (const cell of line.cells) burstFromTile(cell, palette);
+    await sleep(REDUCED_MOTION ? 120 : 780);
   }
-
-  if (result.steps.length > 0) {
-    renderGrid(result.finalGrid, { drop: true });
-    await sleep(REDUCED_MOTION ? 40 : 420);
-  } else {
-    renderGrid(result.finalGrid);
+  if (lines.length) {
+    clearHighlights();
+    if (result.scatterCount >= 3) markScatters(baseGrid, result.scatterCount);
+    await sleep(REDUCED_MOTION ? 30 : 180);
   }
 
   if (result.scatterCount >= 3) {
-    for (const index of scatterCells) {
-      if (result.finalGrid[index] === 'scatter') tileEls[index].classList.add('scatter-hit');
-    }
     if (result.scatterPay > 0) {
       addWin(result.scatterPay);
       totalWin += result.scatterPay;
@@ -359,15 +385,15 @@ async function spinRound(options = {}) {
       setStatus(`Moon scatter pays ${formatMoney(result.scatterPay)}.`);
       await sleep(REDUCED_MOTION ? 100 : 650);
     }
+    clearHighlights();
   }
 
   state.balance += totalWin;
   saveBalance();
   updateMeters();
-  setMedallion(1, false);
 
   if (totalWin > 0) {
-    showBanner(`WIN ${formatMoney(totalWin)}`, 2200);
+    showBanner(`WIN ${formatMoney(totalWin)}`, 2100);
     if (totalWin >= state.bet * 12) {
       sfx('big');
       confetti();
@@ -376,7 +402,7 @@ async function spinRound(options = {}) {
       setStatus(`Win ${formatMoney(totalWin)}. The forest approves.`);
     }
   } else if (result.scatterCount < 3) {
-    setStatus('No cluster this time. Give the forest another spin.');
+    setStatus('No line this time. Give the reels another roll.');
   }
 
   updateControls();
@@ -403,19 +429,17 @@ async function runRound() {
 
   state.spinning = true;
   updateControls();
-  let freeSpinsEarned = 0;
 
   try {
     const base = await spinRound({ free: false });
-    freeSpinsEarned = base.freeSpins;
 
-    if (freeSpinsEarned > 0) {
+    if (base.freeSpins > 0) {
       state.inFreeSpins = true;
-      state.freeSpinsRemaining = freeSpinsEarned;
+      state.freeSpinsRemaining = base.freeSpins;
       updateFreeStrip();
       updateControls();
       sfx('free');
-      await showFlash('The moon is full', 'FREE SPINS', `${freeSpinsEarned} spins · wins start at ×2`, 1600);
+      await showFlash('The moon is full', 'FREE SPINS', `${base.freeSpins} spins · line wins ×2`, 1600);
 
       while (state.freeSpinsRemaining > 0) {
         state.freeSpinsRemaining -= 1;
@@ -496,7 +520,7 @@ function buildPaytable() {
   const order = ['fox', 'owl', 'frog', 'mushroom', 'gem', 'acorn', 'leaf'];
   const head = document.createElement('div');
   head.className = 'pay-row pay-head';
-  head.innerHTML = '<span></span><span>Cluster</span><span>5</span><span>6</span><span>7</span><span>8+</span>';
+  head.innerHTML = '<span></span><span>Symbol</span><span>3</span><span>4</span><span>5</span>';
   el.payGrid.appendChild(head);
 
   for (const key of order) {
@@ -504,7 +528,7 @@ function buildPaytable() {
     const row = document.createElement('div');
     row.className = 'pay-row';
     const cells = PAY_SIZES.map((size) => {
-      const value = clusterPayMultiplier(key, size);
+      const value = linePayMultiplier(key, size);
       return `<span class="pay-cell">${value.toFixed(2)}×</span>`;
     }).join('');
     row.innerHTML = `<span class="pay-glyph">${symbol.glyph}</span><span class="pay-name">${symbol.name}</span>${cells}`;
@@ -519,24 +543,6 @@ function openPaytable() {
 
 function closePaytable() {
   el.paytableModal.hidden = true;
-}
-
-function confetti() {
-  const rect = el.reels.getBoundingClientRect();
-  const palettes = ['#ffe9af', '#f0c15c', '#63ecb0', '#b79cff', '#fff6dc', '#ff9b8f'];
-  for (let i = 0; i < 80; i += 1) {
-    const color = palettes[i % palettes.length];
-    spawnParticle(
-      rect.left + Math.random() * rect.width,
-      rect.top + Math.random() * rect.height * 0.4,
-      color,
-      150 + Math.random() * 230,
-      80 + Math.random() * 220,
-      1.2 + Math.random() * 2.2,
-      1300 + Math.random() * 600,
-      7 + Math.random() * 6,
-    );
-  }
 }
 
 /* ---------- Ambient fireflies and particle bursts ---------- */
@@ -583,25 +589,21 @@ function spawnParticle(x, y, color, vx, vy, radius, life, gravity = 0) {
   });
 }
 
-function burstFromTile(index, palette) {
-  const tile = tileEls[index];
-  if (!tile) return;
-  const rect = tile.getBoundingClientRect();
-  const cx = rect.left + rect.width / 2;
-  const cy = rect.top + rect.height / 2;
-  const count = REDUCED_MOTION ? 0 : 16;
-  for (let i = 0; i < count; i += 1) {
-    const angle = Math.random() * Math.PI * 2;
-    const speed = 70 + Math.random() * 180;
+function confetti() {
+  if (REDUCED_MOTION) return;
+  const rect = el.reels.getBoundingClientRect();
+  const palettes = ['#ffe9af', '#f0c15c', '#63ecb0', '#b79cff', '#fff6dc', '#ff9b8f'];
+  for (let i = 0; i < 80; i += 1) {
+    const color = palettes[i % palettes.length];
     spawnParticle(
-      cx,
-      cy,
-      palette[i % palette.length],
-      Math.cos(angle) * speed,
-      Math.sin(angle) * speed - 60,
-      2 + Math.random() * 4,
-      480 + Math.random() * 440,
-      260,
+      rect.left + Math.random() * rect.width,
+      rect.top + Math.random() * rect.height * 0.4,
+      color,
+      150 + Math.random() * 230,
+      80 + Math.random() * 220,
+      1.2 + Math.random() * 2.2,
+      1300 + Math.random() * 600,
+      7 + Math.random() * 6,
     );
   }
 }
@@ -702,9 +704,6 @@ function sfx(name) {
   } else if (name === 'winBig') {
     [392, 523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((freq, i) => tone(freq, 0.23, 'triangle', 0.04, null, i * 0.055));
     tone(1046.5, 0.34, 'sine', 0.024, 1568, 0.36);
-  } else if (name === 'cascade') {
-    tone(320, 0.22, 'sine', 0.026, 820);
-    tone(180, 0.2, 'triangle', 0.016, 520, 0.02);
   } else if (name === 'scatter') {
     [659.25, 830.6, 987.8, 1318.5].forEach((freq, i) => tone(freq, 0.28, 'sine', 0.036, null, i * 0.1));
   } else if (name === 'free') {
@@ -721,14 +720,23 @@ function sfx(name) {
 
 buildReels();
 loadBalance();
+measureReels();
 grid = createGrid(rng);
-while (findClusters(grid).length) grid = createGrid(rng);
+while (findWinningLines(grid).length || grid.filter((symbol) => symbol === 'scatter').length >= 3) {
+  grid = createGrid(rng);
+}
 renderGrid(grid);
 updateMeters();
 updateControls();
 buildPaytable();
 resizeCanvases();
-window.addEventListener('resize', resizeCanvases);
+window.addEventListener('resize', () => {
+  resizeCanvases();
+  if (el.reels.clientWidth !== layoutWidth && !state.spinning) {
+    measureReels();
+    renderGrid(grid);
+  }
+});
 requestAnimationFrame(drawParticles);
 
 el.spinButton.addEventListener('click', () => {

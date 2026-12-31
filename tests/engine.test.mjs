@@ -2,86 +2,75 @@ import assert from 'node:assert/strict';
 import {
   COLS,
   ROWS,
-  SYMBOLS,
+  CELL_COUNT,
   createGrid,
   evaluateSpin,
-  findClusters,
-  clusterPayMultiplier,
+  findWinningLines,
+  linePayMultiplier,
   mulberry32,
   countScatters,
   scatterAward,
 } from '../engine.js';
 
-function gridFromRows(rows) {
-  return rows.flatMap((row) => row.map((symbol) => (symbol === '.' ? 'leaf' : symbol)));
+function blank() {
+  return new Array(CELL_COUNT).fill('scatter');
 }
 
-// 1. A five-symbol star cluster with diagonals counts.
-const diagonal = gridFromRows([
-  ['fox', 'owl', 'leaf', 'acorn', 'gem'],
-  ['owl', 'fox', 'leaf', 'acorn', 'gem'],
-  ['leaf', 'owl', 'fox', 'acorn', 'gem'],
-  ['acorn', 'leaf', 'owl', 'fox', 'mushroom'],
-]);
-const diagonalClusters = findClusters(diagonal);
-assert.ok(!diagonalClusters.some((cluster) => cluster.symbol === 'fox'), 'a four-cell diagonal is below the five-symbol minimum');
-// Min cluster is 5; make the diagonal five cells.
-const rows = [
-  ['fox', 'fox', 'leaf', 'acorn', 'mushroom'],
-  ['owl', 'fox', 'owl', 'acorn', 'mushroom'],
-  ['leaf', 'owl', 'fox', 'acorn', 'gem'],
-  ['acorn', 'leaf', 'owl', 'fox', 'gem'],
-];
-const diagonalFive = findClusters(gridFromRows(rows));
-const foxCluster = diagonalFive.find((cluster) => cluster.symbol === 'fox');
-assert.ok(foxCluster, 'five fox diagonal should form a cluster');
-assert.equal(foxCluster.size, 5, 'diagonal fox chain has five connected fox cells');
+// 1. Horizontal three, four and five of a kind.
+let grid = blank();
+grid[0] = 'fox'; grid[1] = 'fox'; grid[2] = 'fox';
+let lines = findWinningLines(grid);
+let fox = lines.find((line) => line.symbol === 'fox' && line.id === 'row-1');
+assert.ok(fox, 'three fox across the top row should pay');
+assert.equal(fox.size, 3);
+assert.equal(fox.kind, 'row');
 
-// 2. Horizontal five pays and uses the table.
-assert.equal(clusterPayMultiplier('fox', 5), 0.5);
-assert.equal(clusterPayMultiplier('leaf', 8), 0.8);
+grid = blank();
+for (let col = 0; col < 5; col += 1) grid[col] = 'owl';
+lines = findWinningLines(grid);
+assert.ok(lines.some((line) => line.symbol === 'owl' && line.size === 5), 'five owl across should pay as 5');
 
-// 3. Wild joins a matching cluster.
-const wildGrid = gridFromRows([
-  ['fox', 'wild', 'fox', 'fox', 'fox'],
-  ['owl', 'owl', 'leaf', 'acorn', 'gem'],
-  ['leaf', 'frog', 'leaf', 'acorn', 'gem'],
-  ['acorn', 'leaf', 'owl', 'leaf', 'mushroom'],
-]);
-const wildClusters = findClusters(wildGrid);
-const wildFox = wildClusters.find((cluster) => cluster.symbol === 'fox');
-assert.ok(wildFox, 'wild should bridge a fox cluster');
-assert.equal(wildFox.size, 5);
-assert.ok(wildFox.cells.includes(1), 'wild cell should be included');
+// 2. Vertical column pays.
+grid = blank();
+grid[0] = 'frog'; grid[5] = 'frog'; grid[10] = 'frog';
+lines = findWinningLines(grid);
+assert.ok(lines.some((line) => line.symbol === 'frog' && line.id === 'col-1' && line.size === 3), 'three frog down column one should pay');
 
-// 4. Scatters count anywhere, not as a cluster.
-const scatterGrid = gridFromRows([
-  ['scatter', 'owl', 'leaf', 'acorn', 'gem'],
-  ['fox', 'scatter', 'leaf', 'acorn', 'gem'],
-  ['leaf', 'frog', 'scatter', 'acorn', 'gem'],
-  ['acorn', 'leaf', 'owl', 'leaf', 'mushroom'],
-]);
+// 3. Diagonal pays.
+grid = blank();
+grid[0] = 'gem'; grid[6] = 'gem'; grid[12] = 'gem';
+lines = findWinningLines(grid);
+assert.ok(lines.some((line) => line.symbol === 'gem' && line.id === 'diag-1' && line.size === 3), 'three gem diagonally should pay');
+
+// 4. Wild substitutes.
+grid = blank();
+grid[0] = 'acorn'; grid[1] = 'wild'; grid[2] = 'acorn';
+lines = findWinningLines(grid);
+assert.ok(lines.some((line) => line.symbol === 'acorn' && line.size === 3), 'wild should complete a three acorn line');
+
+// 5. Scatters count anywhere.
+const scatterGrid = new Array(CELL_COUNT).fill('leaf');
+scatterGrid[0] = 'scatter'; scatterGrid[6] = 'scatter'; scatterGrid[12] = 'scatter';
 assert.equal(countScatters(scatterGrid), 3);
 assert.deepEqual(scatterAward(3), { spins: 8, pay: 1 });
 assert.deepEqual(scatterAward(5), { spins: 12, pay: 8 });
 
-// 5. Full spin evaluates and ends in a stable grid with no remaining clusters.
+// 6. Paytable values are positive and scale with line length.
+assert.ok(linePayMultiplier('fox', 3) > 0);
+assert.ok(linePayMultiplier('fox', 5) > linePayMultiplier('fox', 3));
+
+// 7. Full spin, free-spin multiplier and board size.
 const rng = mulberry32(1234);
 const result = evaluateSpin(createGrid(rng), 1, { rng });
-assert.ok(Array.isArray(result.steps));
-assert.ok(result.totalPay >= 0);
-assert.equal(findClusters(result.finalGrid).length, 0);
+assert.ok(Array.isArray(result.lines));
+assert.equal(result.totalPay, result.linePay + result.scatterPay);
+assert.equal(result.finalGrid.length, COLS * ROWS);
 
-// 6. Cascade multiplier climbs; base starts at 1, free spin mode starts at 2.
-const forced = gridFromRows([
-  ['fox', 'fox', 'fox', 'fox', 'fox'],
-  ['owl', 'owl', 'leaf', 'acorn', 'gem'],
-  ['leaf', 'frog', 'leaf', 'acorn', 'gem'],
-  ['acorn', 'leaf', 'owl', 'leaf', 'mushroom'],
-]);
-const forcedResult = evaluateSpin(forced, 1, { rng: mulberry32(1), maxCascades: 1 });
-assert.equal(forcedResult.steps[0].multiplier, 1);
-const forcedFree = evaluateSpin(forced, 1, { rng: mulberry32(1), maxCascades: 1, startMultiplier: 2 });
-assert.equal(forcedFree.steps[0].multiplier, 2);
+const forced = blank();
+forced[0] = 'fox'; forced[1] = 'fox'; forced[2] = 'fox';
+const normal = evaluateSpin(forced, 1, { startMultiplier: 1 });
+const free = evaluateSpin(forced, 1, { startMultiplier: 2 });
+assert.ok(normal.linePay > 0);
+assert.ok(Math.abs(free.linePay - normal.linePay * 2) < 1e-9);
 
 console.log('engine tests passed');
