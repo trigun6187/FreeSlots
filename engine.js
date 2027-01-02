@@ -1,6 +1,7 @@
 export const COLS = 5;
-export const ROWS = 3;
+export const ROWS = 5;
 export const CELL_COUNT = COLS * ROWS;
+export const PAY_SCALE = 1;
 
 export const SYMBOLS = {
   fox: { name: 'Fox', glyph: '🦊', tier: 'high', weight: 5, pays: [0.5, 1.2, 2.5] },
@@ -65,14 +66,14 @@ export function scatterAward(count) {
   return { spins: 12, pay: 8 };
 }
 
-export function linePayMultiplier(symbol, length, payScale = 5.2) {
+export function linePayMultiplier(symbol, length, payScale = PAY_SCALE) {
   const table = SYMBOLS[symbol]?.pays;
   if (!table || length < 3 || length > 5) return 0;
   return table[length - 3] * payScale;
 }
 
-// Fixed straight lines on the 5x3 board:
-// 3 rows, 5 columns and 6 length-3 diagonals.
+// Straight lines on the 5x5 board: 5 rows, 5 columns, and every
+// diagonal run of 3+ cells in both directions.
 export function lineSpecs() {
   const specs = [];
   for (let row = 0; row < ROWS; row += 1) {
@@ -89,21 +90,47 @@ export function lineSpecs() {
       cells: Array.from({ length: ROWS }, (_, row) => indexOf(col, row)),
     });
   }
-  const diagonals = [
-    [indexOf(0, 0), indexOf(1, 1), indexOf(2, 2)],
-    [indexOf(1, 0), indexOf(2, 1), indexOf(3, 2)],
-    [indexOf(2, 0), indexOf(3, 1), indexOf(4, 2)],
-    [indexOf(2, 0), indexOf(1, 1), indexOf(0, 2)],
-    [indexOf(3, 0), indexOf(2, 1), indexOf(1, 2)],
-    [indexOf(4, 0), indexOf(3, 1), indexOf(2, 2)],
-  ];
-  diagonals.forEach((cells, i) => specs.push({ id: `diag-${i + 1}`, kind: 'diagonal', cells }));
+
+  let diagonalNumber = 0;
+  const addDiagonal = (cells) => {
+    diagonalNumber += 1;
+    specs.push({ id: `diag-${diagonalNumber}`, kind: 'diagonal', cells });
+  };
+
+  // Down-right diagonals, starting on the top row or the left column.
+  for (let col = 0; col < COLS; col += 1) {
+    const length = Math.min(ROWS, COLS - col);
+    if (length >= 3) {
+      addDiagonal(Array.from({ length }, (_, i) => indexOf(col + i, i)));
+    }
+  }
+  for (let row = 1; row < ROWS; row += 1) {
+    const length = Math.min(ROWS - row, COLS);
+    if (length >= 3) {
+      addDiagonal(Array.from({ length }, (_, i) => indexOf(i, row + i)));
+    }
+  }
+
+  // Down-left diagonals, starting on the top row or the right column.
+  for (let col = 0; col < COLS; col += 1) {
+    const length = Math.min(ROWS, col + 1);
+    if (length >= 3) {
+      addDiagonal(Array.from({ length }, (_, i) => indexOf(col - i, i)));
+    }
+  }
+  for (let row = 1; row < ROWS; row += 1) {
+    const length = Math.min(ROWS - row, COLS);
+    if (length >= 3) {
+      addDiagonal(Array.from({ length }, (_, i) => indexOf(COLS - 1 - i, row + i)));
+    }
+  }
+
   return specs;
 }
 
 const LINE_SPECS = lineSpecs();
 
-export function findWinningLines(grid, payScale = 5.2) {
+export function findWinningLines(grid, payScale = PAY_SCALE) {
   const wins = [];
 
   for (const spec of LINE_SPECS) {
@@ -151,7 +178,7 @@ export function findWinningLines(grid, payScale = 5.2) {
 
 export function evaluateSpin(grid, bet, options = {}) {
   const startMultiplier = options.startMultiplier ?? 1;
-  const payScale = options.payScale ?? 5.2;
+  const payScale = options.payScale ?? PAY_SCALE;
   const lines = findWinningLines(grid, payScale).map((line) => ({
     ...line,
     award: line.multiplier * bet * startMultiplier,

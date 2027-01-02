@@ -4,8 +4,8 @@ Working title for the second FreeBetting game: a mobile-first, play-money classi
 
 ## What we are building
 
-- 5 columns x 3 rows, portrait-first
-- Straight-line pays: 3 or more matching symbols across, down, or diagonally
+- 5 columns x 5 rows, portrait-first
+- Straight-line pays: 3 or more matching symbols across, down, or diagonally on 20 lines
 - Reels roll vertically and stop left to right on every spin
 - 3+ moon scatter symbols trigger Free Spins; free-spin line wins are doubled
 - Wild symbols substitute for all regular paying symbols

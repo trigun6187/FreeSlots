@@ -29,7 +29,7 @@ From the detailed listing and official product data:
 
 ## Our design decision
 
-- Current playable build (changed after user feedback): 5x3 grid with rolling reels
+- Current playable build (changed after user feedback): 5x5 grid with rolling reels
 - Straight-line pays: 3+ matching symbols across, down or diagonal
 - No cluster pays and no cascades; the reels roll vertically and stop like a classic slot
 - Play-money RTP is tuned through a large Monte Carlo simulation; the exact figure varies with line outcomes, so the game does not advertise a fixed RTP.

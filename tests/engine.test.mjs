@@ -7,6 +7,7 @@ import {
   evaluateSpin,
   findWinningLines,
   linePayMultiplier,
+  lineSpecs,
   mulberry32,
   countScatters,
   scatterAward,
@@ -15,6 +16,12 @@ import {
 function blank() {
   return new Array(CELL_COUNT).fill('scatter');
 }
+
+// 0. The board is 5x5 and exposes 20 straight paylines.
+assert.equal(ROWS, 5);
+assert.equal(COLS, 5);
+assert.equal(CELL_COUNT, 25);
+assert.equal(lineSpecs().length, 20);
 
 // 1. Horizontal three, four and five of a kind.
 let grid = blank();
@@ -41,6 +48,16 @@ grid = blank();
 grid[0] = 'gem'; grid[6] = 'gem'; grid[12] = 'gem';
 lines = findWinningLines(grid);
 assert.ok(lines.some((line) => line.symbol === 'gem' && line.id === 'diag-1' && line.size === 3), 'three gem diagonally should pay');
+
+// 3b. Full five-cell diagonal and column pay as five.
+grid = blank();
+for (let i = 0; i < 5; i += 1) grid[i * 6] = 'gem';
+lines = findWinningLines(grid);
+assert.ok(lines.some((line) => line.symbol === 'gem' && line.id === 'diag-1' && line.size === 5), 'five gem diagonally should pay');
+grid = blank();
+for (let row = 0; row < 5; row += 1) grid[row * COLS] = 'frog';
+lines = findWinningLines(grid);
+assert.ok(lines.some((line) => line.symbol === 'frog' && line.id === 'col-1' && line.size === 5), 'five frog down column one should pay');
 
 // 4. Wild substitutes.
 grid = blank();

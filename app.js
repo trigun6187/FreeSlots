@@ -34,6 +34,7 @@ const rng = mulberry32(seedParam !== null
 
 const el = {
   reels: document.getElementById('reels'),
+  machine: document.querySelector('.machine'),
   balance: document.getElementById('balance'),
   betDisplay: document.getElementById('betDisplay'),
   betValue: document.getElementById('betValue'),
@@ -141,7 +142,12 @@ function renderReel(col, symbols) {
   if (!reel) return;
   reel.track.style.transition = 'none';
   reel.track.style.transform = 'translateY(0)';
-  reel.track.replaceChildren(...symbols.map(makeTile));
+  const tiles = symbols.map((symbol, row) => {
+    const tile = makeTile(symbol);
+    tile.style.setProperty('--land-delay', `${row * 26}ms`);
+    return tile;
+  });
+  reel.track.replaceChildren(...tiles);
 }
 
 function renderGrid(nextGrid) {
@@ -217,6 +223,14 @@ function showFrameFlash(text, duration = 900) {
   void el.flashBanner.offsetWidth;
   el.flashBanner.classList.add('show');
   flashTimer = setTimeout(() => el.flashBanner.classList.remove('show'), duration);
+}
+
+function pulseMachine() {
+  if (!el.machine || REDUCED_MOTION) return;
+  el.machine.classList.remove('impact');
+  void el.machine.offsetWidth;
+  el.machine.classList.add('impact');
+  setTimeout(() => el.machine.classList.remove('impact'), 420);
 }
 
 function addWin(amount) {
@@ -332,13 +346,18 @@ function rollReel(col, targetSymbols, duration) {
 
 async function animateReels(targetGrid) {
   sfx('spin');
+  startReelTicker();
   setStatus(state.inFreeSpins ? 'Free spin...' : 'The reels are rolling...');
   const durations = [2800, 3050, 3300, 3550, 3800];
-  await Promise.all(reelEls.map((_, col) => {
-    const symbols = [];
-    for (let row = 0; row < ROWS; row += 1) symbols.push(targetGrid[row * COLS + col]);
-    return rollReel(col, symbols, durations[col] || 900);
-  }));
+  try {
+    await Promise.all(reelEls.map((_, col) => {
+      const symbols = [];
+      for (let row = 0; row < ROWS; row += 1) symbols.push(targetGrid[row * COLS + col]);
+      return rollReel(col, symbols, durations[col] || 900);
+    }));
+  } finally {
+    stopReelTicker();
+  }
   await sleep(REDUCED_MOTION ? 30 : 160);
 }
 
@@ -368,6 +387,7 @@ async function spinRound(options = {}) {
     markScatters(baseGrid, result.scatterCount);
     showBanner(`${result.scatterCount} moons · MOON BONUS`, 1800);
     sfx('scatter');
+    pulseMachine();
     setStatus(`${result.scatterCount} moons! the moon bonus is stirring.`);
     await sleep(REDUCED_MOTION ? 100 : 700);
   }
@@ -416,6 +436,7 @@ async function spinRound(options = {}) {
     if (totalWin >= state.bet * 12) {
       sfx('big');
       confetti();
+      pulseMachine();
       setStatus(`Big win! ${formatMoney(totalWin)} from the forest.`);
     } else {
       setStatus(`Win ${formatMoney(totalWin)}. The forest approves.`);
@@ -681,6 +702,73 @@ function drawParticles(now) {
 /* ---------- Audio ---------- */
 
 let audioCtx = null;
+let musicTimer = null;
+let musicGain = null;
+let musicStep = 0;
+let reelTicker = null;
+
+const MUSIC_NOTES = [
+  293.66, 369.99, 440, 493.88, 440, 369.99, 329.63, 293.66,
+  369.99, 440, 587.33, 493.88, 440, 369.99, 329.63, 293.66,
+];
+
+function musicTone(freq, duration, gainValue = 0.016, delay = 0) {
+  if (!audioCtx || !musicGain || !state.sound) return;
+  const time = audioCtx.currentTime + delay;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = 'triangle';
+  osc.frequency.setValueAtTime(freq, time);
+  gain.gain.setValueAtTime(0.0001, time);
+  gain.gain.exponentialRampToValueAtTime(gainValue, time + 0.03);
+  gain.gain.exponentialRampToValueAtTime(0.0001, time + duration);
+  osc.connect(gain).connect(musicGain);
+  osc.start(time);
+  osc.stop(time + duration + 0.04);
+}
+
+function startMusic() {
+  if (!state.sound || REDUCED_MOTION || musicTimer) return;
+  const ctx = ensureAudio();
+  if (!ctx) return;
+  if (!musicGain) {
+    musicGain = ctx.createGain();
+    musicGain.gain.value = 1;
+    musicGain.connect(ctx.destination);
+  }
+  musicTimer = setInterval(() => {
+    if (!state.sound || !audioCtx) return;
+    const note = MUSIC_NOTES[musicStep % MUSIC_NOTES.length];
+    musicTone(note, 0.5, 0.014);
+    if (musicStep % 4 === 0) musicTone(note / 2, 0.9, 0.02);
+    if (musicStep % 8 === 6) musicTone(587.33, 0.7, 0.012, 0.1);
+    musicStep += 1;
+  }, 360);
+}
+
+function stopMusic() {
+  clearInterval(musicTimer);
+  musicTimer = null;
+}
+
+function unlockAudio() {
+  ensureAudio();
+  startMusic();
+}
+
+function startReelTicker() {
+  if (REDUCED_MOTION) return;
+  clearInterval(reelTicker);
+  reelTicker = setInterval(() => {
+    if (!state.sound) return;
+    tone(128, 0.035, 'square', 0.006, 96);
+  }, 108);
+}
+
+function stopReelTicker() {
+  clearInterval(reelTicker);
+  reelTicker = null;
+}
 
 function ensureAudio() {
   if (!state.sound) return null;
@@ -759,12 +847,12 @@ window.addEventListener('resize', () => {
 requestAnimationFrame(drawParticles);
 
 el.spinButton.addEventListener('click', () => {
-  ensureAudio();
+  unlockAudio();
   runRound();
 });
 
 el.autoButton.addEventListener('click', () => {
-  ensureAudio();
+  unlockAudio();
   toggleAuto();
 });
 
@@ -781,14 +869,20 @@ el.paytableModal.addEventListener('click', (event) => {
 
 el.soundButton.addEventListener('click', () => {
   state.sound = !state.sound;
+  if (state.sound) {
+    unlockAudio();
+    sfx('click');
+  } else {
+    stopMusic();
+  }
   updateControls();
-  if (state.sound) sfx('click');
 });
 
 window.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') closePaytable();
   if (event.key === ' ' && !event.target.closest('button') && !state.spinning) {
     event.preventDefault();
+    unlockAudio();
     runRound();
   }
 });
