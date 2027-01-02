@@ -61,6 +61,8 @@ const el = {
   flashKicker: document.getElementById('flashKicker'),
   flashTitle: document.getElementById('flashTitle'),
   flashSub: document.getElementById('flashSub'),
+  flashAction: document.getElementById('flashAction'),
+  spinSub: document.getElementById('spinSub'),
   ambientCanvas: document.getElementById('ambientCanvas'),
   particleCanvas: document.getElementById('particleCanvas'),
 };
@@ -178,13 +180,14 @@ function updateMeters(options = {}) {
 }
 
 function updateControls() {
-  const canBet = !state.spinning;
-  const canSpin = !state.spinning && state.balance >= state.bet;
+  const canBet = !state.spinning && !state.inFreeSpins;
+  const canSpin = !state.spinning && (state.inFreeSpins || state.balance >= state.bet);
   const betIndex = BET_STEPS.indexOf(state.bet);
   el.spinButton.disabled = !canSpin;
   el.betDown.disabled = !canBet || betIndex <= 0;
   el.betUp.disabled = !canBet || betIndex >= BET_STEPS.length - 1;
-  el.topUpButton.hidden = state.balance >= state.bet;
+  el.autoButton.disabled = state.inFreeSpins;
+  el.topUpButton.hidden = state.inFreeSpins || state.balance >= state.bet;
   el.autoButton.classList.toggle('active', state.autoRemaining > 0);
   el.autoCount.textContent = String(state.autoRemaining > 0 ? state.autoRemaining : 10);
   el.soundButton.classList.toggle('muted', !state.sound);
@@ -192,8 +195,13 @@ function updateControls() {
   el.soundButton.title = state.sound ? 'Sound on' : 'Sound off';
   if (state.spinning) {
     el.spinLabel.textContent = state.inFreeSpins ? 'Free spin' : 'Rolling';
+    el.spinSub.textContent = state.inFreeSpins ? `${state.freeSpinsRemaining} left` : 'Good luck';
+  } else if (state.inFreeSpins) {
+    el.spinLabel.textContent = 'Free Spin';
+    el.spinSub.textContent = `${state.freeSpinsRemaining} left · click to play`;
   } else {
     el.spinLabel.textContent = 'Spin';
+    el.spinSub.textContent = '3+ on a line pays';
   }
 }
 
@@ -238,7 +246,14 @@ function addWin(amount) {
   updateMeters({ tick: true });
 }
 
+function lineLabel(line) {
+  const [kind, number] = line.id.split('-');
+  const names = { row: 'Row', col: 'Column', diagonal: 'Diagonal' };
+  return `${names[kind] || kind} ${number}`;
+}
+
 function clearHighlights() {
+  el.reels.classList.remove('win-focus');
   for (const reel of reelEls) {
     for (const tile of reel.track.children) {
       tile.classList.remove('winning', 'scatter-hit');
@@ -251,6 +266,7 @@ function markCells(cells) {
     const tile = tileAt(cell);
     if (tile) tile.classList.add('winning');
   }
+  if (cells.length) el.reels.classList.add('win-focus');
 }
 
 function markScatters(gridNow, count) {
@@ -258,6 +274,7 @@ function markScatters(gridNow, count) {
   for (let index = 0; index < gridNow.length; index += 1) {
     if (gridNow[index] === 'scatter') tileAt(index)?.classList.add('scatter-hit');
   }
+  el.reels.classList.add('win-focus');
 }
 
 function burstFromTile(cell, palette) {
@@ -348,7 +365,7 @@ async function animateReels(targetGrid) {
   sfx('spin');
   startReelTicker();
   setStatus(state.inFreeSpins ? 'Free spin...' : 'The reels are rolling...');
-  const durations = [2800, 3050, 3300, 3550, 3800];
+  const durations = [3600, 3900, 4200, 4500, 4800];
   try {
     await Promise.all(reelEls.map((_, col) => {
       const symbols = [];
@@ -358,7 +375,7 @@ async function animateReels(targetGrid) {
   } finally {
     stopReelTicker();
   }
-  await sleep(REDUCED_MOTION ? 30 : 160);
+  await sleep(REDUCED_MOTION ? 30 : 220);
 }
 
 async function spinRound(options = {}) {
@@ -398,9 +415,9 @@ async function spinRound(options = {}) {
     clearHighlights();
     if (result.scatterCount >= 3) markScatters(baseGrid, result.scatterCount);
     markCells(line.cells);
-    showFrameFlash(`${info.name} ×${line.size}`, 900);
-    showBanner(`${info.name} ×${line.size} · ${formatMoney(line.award)}`, 1500);
-    setStatus(`${info.name} ×${line.size} on the ${line.kind} line pays ${formatMoney(line.award)}.`);
+    showFrameFlash(`${lineLabel(line)} · ${info.name} ×${line.size}`, 1050);
+    showBanner(`${info.name} ×${line.size} · ${formatMoney(line.award)}`, 1650);
+    setStatus(`${info.name} ×${line.size} on ${lineLabel(line)} pays ${formatMoney(line.award)}.`);
     addWin(line.award);
     totalWin += line.award;
     sfx(info.tier === 'high' ? 'winBig' : 'win');
@@ -408,12 +425,15 @@ async function spinRound(options = {}) {
       ? ['#ffe7a4', '#f0b74e', '#fff7df']
       : ['#7ff1c2', '#e9d28c', '#b79cff'];
     for (const cell of line.cells) burstFromTile(cell, palette);
-    await sleep(REDUCED_MOTION ? 120 : 780);
+    await sleep(REDUCED_MOTION ? 150 : 980);
   }
+
   if (lines.length) {
     clearHighlights();
     if (result.scatterCount >= 3) markScatters(baseGrid, result.scatterCount);
-    await sleep(REDUCED_MOTION ? 30 : 180);
+    for (const line of lines) markCells(line.cells);
+    el.reels.classList.add('win-focus');
+    await sleep(REDUCED_MOTION ? 50 : 420);
   }
 
   if (result.scatterCount >= 3) {
@@ -424,7 +444,10 @@ async function spinRound(options = {}) {
       setStatus(`Moon scatter pays ${formatMoney(result.scatterPay)}.`);
       await sleep(REDUCED_MOTION ? 100 : 650);
     }
-    clearHighlights();
+    markScatters(baseGrid, result.scatterCount);
+    if (lines.length) {
+      for (const line of lines) markCells(line.cells);
+    }
   }
 
   state.balance += totalWin;
@@ -453,14 +476,58 @@ async function showFlash(kicker, title, sub, duration = 1500) {
   el.flashKicker.textContent = kicker;
   el.flashTitle.textContent = title;
   el.flashSub.textContent = sub;
+  el.flashAction.hidden = true;
   el.flashModal.hidden = false;
   await sleep(REDUCED_MOTION ? 250 : duration);
   el.flashModal.hidden = true;
 }
 
+function showFreeSpinOffer(spins) {
+  return new Promise((resolve) => {
+    el.flashKicker.textContent = 'The moon is full';
+    el.flashTitle.textContent = 'FREE SPINS';
+    el.flashSub.textContent = `${spins} spins · line wins ×2`;
+    el.flashAction.textContent = 'Start Free Spins';
+    el.flashAction.hidden = false;
+    el.flashModal.hidden = false;
+    const start = () => {
+      el.flashAction.removeEventListener('click', start);
+      el.flashModal.hidden = true;
+      el.flashAction.hidden = true;
+      sfx('click');
+      resolve();
+    };
+    el.flashAction.addEventListener('click', start);
+  });
+}
+
+async function playFreeSpin() {
+  state.freeSpinsRemaining -= 1;
+  updateFreeStrip();
+  updateControls();
+  const result = await spinRound({ free: true });
+  if (result.freeSpins > 0) {
+    state.freeSpinsRemaining += result.freeSpins;
+    updateFreeStrip();
+    showBanner(`+${result.freeSpins} FREE SPINS`, 1600);
+    sfx('free');
+    pulseMachine();
+  }
+  if (state.freeSpinsRemaining <= 0) {
+    state.inFreeSpins = false;
+    updateFreeStrip();
+    updateControls();
+    await showFlash('Season of emeralds', 'BONUS COMPLETE', 'Back to the forest', 1200);
+  } else {
+    updateControls();
+    setStatus(`${state.freeSpinsRemaining} free spins left. Click Free Spin.`);
+  }
+  return result;
+}
+
 async function runRound() {
   if (state.spinning) return;
-  if (state.balance < state.bet) {
+  if (!state.inFreeSpins && state.balance < state.bet) {
     el.topUpButton.hidden = false;
     setStatus('Balance is low. Top up to keep playing.');
     updateControls();
@@ -471,33 +538,23 @@ async function runRound() {
   updateControls();
 
   try {
+    if (state.inFreeSpins) {
+      await playFreeSpin();
+      return;
+    }
+
     const base = await spinRound({ free: false });
 
     if (base.freeSpins > 0) {
       state.inFreeSpins = true;
       state.freeSpinsRemaining = base.freeSpins;
+      state.autoRemaining = 0;
+      clearTimeout(state.autoTimer);
       updateFreeStrip();
       updateControls();
       sfx('free');
-      await showFlash('The moon is full', 'FREE SPINS', `${base.freeSpins} spins · line wins ×2`, 1600);
-
-      while (state.freeSpinsRemaining > 0) {
-        state.freeSpinsRemaining -= 1;
-        updateFreeStrip();
-        updateControls();
-        const result = await spinRound({ free: true });
-        if (result.freeSpins > 0) {
-          state.freeSpinsRemaining += result.freeSpins;
-          updateFreeStrip();
-          await showFlash('Moons again', `+${result.freeSpins} SPINS`, 'The moon bonus extends', 1300);
-        }
-        await sleep(REDUCED_MOTION ? 100 : 350);
-      }
-
-      state.inFreeSpins = false;
-      updateFreeStrip();
-      updateControls();
-      await showFlash('Season of emeralds', 'BONUS COMPLETE', 'Back to the forest', 1200);
+      await showFreeSpinOffer(base.freeSpins);
+      await playFreeSpin();
     }
   } catch (error) {
     console.error('Spin failed:', error);
@@ -505,12 +562,12 @@ async function runRound() {
   } finally {
     state.spinning = false;
     updateControls();
-    scheduleAuto();
+    if (!state.inFreeSpins) scheduleAuto();
   }
 }
 
 function scheduleAuto() {
-  if (state.autoRemaining <= 0 || state.spinning) return;
+  if (state.autoRemaining <= 0 || state.spinning || state.inFreeSpins) return;
   if (state.balance < state.bet) {
     state.autoRemaining = 0;
     updateControls();
@@ -522,7 +579,7 @@ function scheduleAuto() {
     state.autoRemaining -= 1;
     updateControls();
     runRound();
-  }, 700);
+  }, 900);
 }
 
 function toggleAuto() {

@@ -8,8 +8,10 @@ Working title for the second FreeBetting game: a mobile-first, play-money classi
 - Straight-line pays: 3 or more matching symbols across, down, or diagonally on 20 lines
 - Reels roll vertically and stop left to right on every spin
 - 3+ moon scatter symbols trigger Free Spins; free-spin line wins are doubled
+- The player taps Start Free Spins, then taps Free Spin for each spin instead of the game auto-playing them
 - Wild symbols substitute for all regular paying symbols
-- Play-money balance, bet stepper, autoplay, paytable, sound toggle
+- Play-money balance, bet stepper, autoplay, paytable, sound toggle, background music and reel audio
+- Winning cells stay highlighted and the rest of the board dims while the win is on screen
 - Original emerald forest theme and characters; no Wizard of Oz names, art, or film likenesses
 
 ## Why line pays
